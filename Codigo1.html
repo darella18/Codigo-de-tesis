@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlaSeña - Sistema de Atención en Mesas</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Poppins -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Poppins', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              teal: '#1B7B85',
+              darkTeal: '#135D66',
+              blue: '#1F6E8C',
+              light: '#E6F4F5',
+            },
+            status: {
+              available: '#2E9E5B',
+              occupied: '#336B93',
+              alert: '#E64526',
+            }
+          },
+          animation: {
+            'pulse-slow': 'pulse 2.2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'ring': 'ring 1.5s ease-in-out infinite',
+            'slide-up': 'slideUp 0.25s ease-out forwards',
+          },
+          keyframes: {
+            ring: {
+              '0%, 100%': { transform: 'rotate(0deg)' },
+              '15%': { transform: 'rotate(14deg)' },
+              '30%': { transform: 'rotate(-14deg)' },
+              '45%': { transform: 'rotate(10deg)' },
+              '60%': { transform: 'rotate(-10deg)' },
+              '75%': { transform: 'rotate(4deg)' },
+            },
+            slideUp: {
+              '0%': { opacity: '0', transform: 'translateY(12px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background: radial-gradient(circle at top left, #e2e8f0, #cbd5e1);
+      min-height: 100vh;
+    }
+
+    /* Gradiente fiel al botón de la imagen */
+    .btn-alasena {
+      background: linear-gradient(90deg, #1E6B8C 0%, #1B8A8F 100%);
+      transition: all 0.2s ease;
+    }
+    .btn-alasena:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px -4px rgba(27, 123, 133, 0.45);
+    }
+    .btn-alasena:active {
+      transform: translateY(0);
+    }
+
+    /* Scrollbar limpio dentro del contenedor */
+    .app-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .app-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .app-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+
+    /* Sombra realista estilo dispositivo en escritorio, pantalla completa en móvil */
+    @media (min-width: 640px) {
+      .phone-frame {
+        box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.28), 0 0 0 10px #1e293b, 0 0 0 12px #475569;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-between p-0 sm:p-4 md:p-6 select-none">
+
+  <!-- Barra superior de demostración rápida para Chrome (discreta y útil) -->
+  <header class="w-full max-w-4xl bg-white/90 backdrop-blur-md border border-slate-200/80 sm:rounded-2xl px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2">
+      <span class="inline-flex h-2.5 w-2.5 rounded-full bg-brand-teal animate-pulse"></span>
+      <span class="font-display font-bold text-slate-800 text-sm tracking-tight">AlaSeña <span class="text-slate-400 font-normal hidden md:inline">| Vista Previa Interactiva</span></span>
+    </div>
+
+    <!-- Accesos directos a las 4 pantallas de la imagen -->
+    <nav class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto py-0.5" aria-label="Selector de pantallas">
+      <button onclick="navigateTo('login')" id="nav-btn-login" class="nav-pill px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200">
+        (a) Inicio sesión
+      </button>
+      <button onclick="navigateTo('tables')" id="nav-btn-tables" class="nav-pill px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-brand-teal text-white shadow-sm">
+        (b) Mesas
+      </button>
+      <button onclick="triggerAlert(5, 'Asistencia')" id="nav-btn-alert" class="nav-pill px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-red-50 text-status-alert hover:bg-red-100 border border-red-200/60">
+        (c) Alerta Mesa 5
+      </button>
+      <button onclick="navigateTo('history')" id="nav-btn-history" class="nav-pill px-2.5 py-1 rounded-lg text-xs font-semibold transition-all bg-slate-100 text-slate-600 hover:bg-slate-200">
+        (d) Historial
+      </button>
+    </nav>
+
+    <!-- Toggle de sonido de notificación -->
+    <button onclick="toggleSound()" id="sound-toggle-btn" title="Activar/Desactivar sonido de alerta" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
+      <i data-lucide="volume-2" class="w-3.5 h-3.5 text-brand-teal" id="sound-icon"></i>
+      <span id="sound-label">Sonido ON</span>
+    </button>
+  </header>
+
+  <!-- Contenedor Principal (Simula Smartphone moderno en escritorio y ocupa 100% en móviles) -->
+  <main class="w-full sm:w-[400px] md:w-[420px] h-[calc(100vh-52px)] sm:h-[760px] bg-[#F5F7F9] sm:rounded-[2.6rem] phone-frame relative overflow-hidden flex flex-col my-auto transition-all duration-300">
+
+    <!-- Notch decorativo sutil en vista escritorio -->
+    <div class="hidden sm:flex justify-center pt-2 pb-1 bg-transparent z-30 pointer-events-none" id="device-notch">
+      <div class="w-28 h-5 bg-slate-900 rounded-full flex items-center justify-end px-3">
+        <div class="w-2 h-2 rounded-full bg-slate-700"></div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         PANTALLA (a): INICIO DE SESIÓN
+    ====================================================================== -->
+    <section id="screen-login" class="hidden flex-1 flex-col justify-between px-8 py-10 bg-[#F8FAFC] app-scroll overflow-y-auto animate-slide-up">
+      <div class="mt-6 text-center">
+        <!-- Logo AlaSeña -->
+        <div class="inline-flex items-center justify-center mb-2">
+          <h1 class="font-display text-4xl font-extrabold tracking-tight text-brand-teal">
+            AlaSeña
+          </h1>
+        </div>
+        <p class="text-xs text-slate-400 font-medium">Gestión inteligente de atención en salón</p>
+      </div>
+
+      <!-- Formulario de Login -->
+      <form onsubmit="handleLogin(event)" class="space-y-5 my-auto">
+        <div>
+          <label for="username" class="block text-sm font-semibold text-slate-700 mb-1.5">Usuario</label>
+          <div class="relative">
+            <input
+              type="text"
+              id="username"
+              value="mesero.carlos"
+              placeholder="Ingresa tu usuario"
+              required
+              class="w-full px-4 py-3.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-teal/40 focus:border-brand-teal transition"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="password" class="block text-sm font-semibold text-slate-700 mb-1.5">Contraseña</label>
+          <div class="relative">
+            <input
+              type="password"
+              id="password"
+              value="alasena2026"
+              placeholder="Contraseña"
+              required
+              class="w-full px-4 py-3.5 pr-11 rounded-xl bg-white border border-slate-200 text-slate-800 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-brand-teal/40 focus:border-brand-teal transition"
+            />
+            <button
+              type="button"
+              onclick="togglePasswordVisibility()"
+              aria-label="Mostrar u ocultar contraseña"
+              class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 rounded-lg transition"
+            >
+              <i data-lucide="eye-off" id="eye-icon" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-3">
+          <button
+            type="submit"
+            class="w-full btn-alasena text-white font-semibold py-3.5 px-6 rounded-full shadow-md text-base tracking-wide cursor-pointer"
+          >
+            Iniciar sesión
+          </button>
+        </div>
+
+        <div class="text-center pt-1">
+          <button
+            type="button"
+            onclick="openRecoveryModal()"
+            class="text-sm text-slate-500 hover:text-brand-teal underline underline-offset-4 transition font-medium"
+          >
+            Recuperar contraseña
+          </button>
+        </div>
+      </form>
+
+      <div class="text-center text-[11px] text-slate-400">
+        Turnos conectados en tiempo real • v2.4
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANTALLA (b): PANTALLA PRINCIPAL CON LISTA DE MESAS
+    ====================================================================== -->
+    <section id="screen-tables" class="flex-1 flex flex-col bg-[#F5F7F9] overflow-hidden">
+      <!-- Header App -->
+      <div class="px-5 pt-3 pb-3 bg-white/80 backdrop-blur-sm border-b border-slate-200/70 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="font-display text-2xl font-extrabold text-brand-teal tracking-tight">AlaSeña</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <!-- Botón rápido simular alerta -->
+          <button
+            onclick="simulateRandomAlert()"
+            title="Simular llamada desde una mesa"
+            class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-status-alert text-xs font-bold flex items-center gap-1 border border-red-200/70 transition cursor-pointer"
+          >
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+            <span>Simular</span>
+          </button>
+
+          <!-- Botón Menú Hamburguesa -->
+          <button
+            onclick="toggleDrawer(true)"
+            aria-label="Abrir menú"
+            class="p-2 rounded-xl text-slate-700 hover:bg-slate-100 active:bg-slate-200 transition cursor-pointer"
+          >
+            <i data-lucide="menu" class="w-6 h-6"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Contenido Scrollable de Mesas -->
+      <div class="flex-1 overflow-y-auto app-scroll px-5 py-4">
+        <div class="flex items-center justify-between mb-3.5">
+          <h2 class="text-lg font-bold text-slate-800 tracking-tight">Mesas activas</h2>
+          <span id="tables-summary-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200/70 text-slate-600">
+            5 mesas
+          </span>
+        </div>
+
+        <!-- Cuadrícula de 2 columnas fiel a la imagen (b) -->
+        <div id="tables-grid" class="grid grid-cols-2 gap-3.5 pb-4">
+          <!-- Se renderiza dinámicamente con JS -->
+        </div>
+
+        <!-- Botón añadir mesa discreto -->
+        <button
+          onclick="addNewTable()"
+          class="w-full mt-1 py-2.5 px-4 rounded-2xl border-2 border-dashed border-slate-300 text-slate-500 hover:border-brand-teal hover:text-brand-teal hover:bg-white/60 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer"
+        >
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Agregar nueva mesa al salón</span>
+        </button>
+      </div>
+
+      <!-- Barra inferior de estado / acceso rápido al historial -->
+      <div class="px-5 py-3 bg-white border-t border-slate-200/80 flex items-center justify-between">
+        <div class="flex items-center gap-3 text-[11px] font-medium text-slate-500">
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-status-available"></span> Libre</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-status-occupied"></span> Ocupada</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-status-alert"></span> Alerta</span>
+        </div>
+        <button
+          onclick="navigateTo('history')"
+          class="text-xs font-bold text-brand-teal hover:text-brand-darkTeal flex items-center gap-1 transition cursor-pointer"
+        >
+          <span>Historial</span>
+          <i data-lucide="chevron-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANTALLA (c): PANTALLA DE ALERTA ACTIVA (ROJO CORAL VIBRANTE)
+    ====================================================================== -->
+    <section id="screen-alert" class="hidden flex-1 flex-col items-center justify-between px-7 py-10 bg-status-alert text-white relative overflow-hidden">
+      <!-- Ondas animadas de fondo -->
+      <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-20">
+        <div class="w-72 h-72 rounded-full border-4 border-white animate-ping"></div>
+      </div>
+
+      <!-- Espacio superior -->
+      <div class="w-full flex justify-between items-center z-10">
+        <span class="text-xs font-bold uppercase tracking-widest bg-black/15 px-3 py-1 rounded-full">
+          Alerta Prioritaria
+        </span>
+        <span id="alert-time-badge" class="text-xs font-semibold text-white/90">
+          Ahora mismo
+        </span>
+      </div>
+
+      <!-- Centro: Campana + MESA X + ¡SOLICITUD DE ATENCIÓN! -->
+      <div class="flex flex-col items-center text-center z-10 my-auto">
+        <!-- Ícono grande de campana con exclamación -->
+        <div class="mb-6 relative animate-ring">
+          <div class="w-24 h-24 rounded-full bg-white/15 backdrop-blur-sm flex items-center justify-center shadow-lg">
+            <svg class="w-16 h-16 text-white fill-current" viewBox="0 0 24 24">
+              <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+              <!-- Signo de exclamación recortado en rojo -->
+              <rect x="11.1" y="8" width="1.8" height="4.8" rx="0.9" fill="#E64526"/>
+              <circle cx="12" cy="14.6" r="1" fill="#E64526"/>
+            </svg>
+          </div>
+        </div>
+
+        <h2 id="alert-table-title" class="font-display text-5xl font-extrabold tracking-wide uppercase drop-shadow-sm">
+          MESA 5
+        </h2>
+
+        <p class="mt-2.5 text-base sm:text-lg font-bold tracking-wider uppercase text-white/95">
+          ¡SOLICITUD DE ATENCIÓN!
+        </p>
+
+        <!-- Badge del motivo de la solicitud -->
+        <div class="mt-4 inline-flex items-center gap-2 bg-black/15 px-4 py-1.5 rounded-full text-sm font-semibold">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Motivo: <strong id="alert-reason-text">Asistencia</strong></span>
+        </div>
+      </div>
+
+      <!-- Controles inferiores fieles a la imagen (c): Atender / Aceptar / Descartar -->
+      <div class="w-full flex flex-col items-center gap-3.5 z-10 pb-2">
+        <span class="text-sm font-semibold text-white/90 tracking-wide">
+          Atender
+        </span>
+
+        <button
+          onclick="acceptCurrentAlert()"
+          class="w-full max-w-[260px] btn-alasena text-white font-bold text-lg py-3.5 px-8 rounded-full shadow-xl border border-white/20 cursor-pointer"
+        >
+          Aceptar
+        </button>
+
+        <button
+          onclick="dismissCurrentAlert()"
+          class="mt-1 text-sm font-semibold text-white/90 hover:text-white underline underline-offset-4 py-1 px-4 transition cursor-pointer"
+        >
+          Descartar
+        </button>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         PANTALLA (d): HISTORIAL DE SOLICITUDES
+    ====================================================================== -->
+    <section id="screen-history" class="hidden flex-1 flex-col bg-[#F5F7F9] overflow-hidden">
+      <!-- Encabezado con flecha de regreso -->
+      <div class="px-5 pt-3 pb-3 bg-white border-b border-slate-200/80 flex items-center gap-3">
+        <button
+          onclick="navigateTo('tables')"
+          aria-label="Volver a mesas"
+          class="p-2 -ml-2 rounded-xl text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+        >
+          <i data-lucide="arrow-left" class="w-5 h-5"></i>
+        </button>
+        <h2 class="text-lg font-bold text-slate-800 tracking-tight">Historial de solicitudes</h2>
+      </div>
+
+      <!-- Filtros rápidos por categoría -->
+      <div class="px-5 pt-3 pb-2 flex items-center gap-1.5 overflow-x-auto">
+        <button onclick="setHistoryFilter('Todos')" data-filter="Todos" class="history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-brand-teal text-white shadow-sm transition cursor-pointer">
+          Todos
+        </button>
+        <button onclick="setHistoryFilter('Cuenta')" data-filter="Cuenta" class="history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer">
+          Cuenta
+        </button>
+        <button onclick="setHistoryFilter('Asistencia')" data-filter="Asistencia" class="history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer">
+          Asistencia
+        </button>
+        <button onclick="setHistoryFilter('Pedido')" data-filter="Pedido" class="history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer">
+          Pedido
+        </button>
+      </div>
+
+      <!-- Lista de tarjetas de historial -->
+      <div id="history-list" class="flex-1 overflow-y-auto app-scroll px-5 py-3 space-y-3">
+        <!-- Se renderiza dinámicamente con JS -->
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         MENÚ LATERAL (DRAWER)
+    ====================================================================== -->
+    <div id="drawer-backdrop" onclick="toggleDrawer(false)" class="hidden absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] z-40 transition-opacity"></div>
+    <aside id="app-drawer" class="absolute top-0 right-0 bottom-0 w-72 bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col justify-between p-6">
+      <div>
+        <div class="flex items-center justify-between pb-5 border-b border-slate-100">
+          <span class="font-display text-2xl font-extrabold text-brand-teal">AlaSeña</span>
+          <button onclick="toggleDrawer(false)" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Perfil del mesero -->
+        <div class="my-5 p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-brand-teal text-white font-bold flex items-center justify-center text-sm shadow-sm">
+            MC
+          </div>
+          <div>
+            <p id="drawer-user-name" class="text-sm font-bold text-slate-800">mesero.carlos</p>
+            <p class="text-xs text-status-available font-semibold flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-status-available"></span> En turno • Salón Principal
+            </p>
+          </div>
+        </div>
+
+        <!-- Navegación -->
+        <nav class="space-y-1.5">
+          <button onclick="navigateTo('tables'); toggleDrawer(false)" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-slate-700 hover:bg-brand-light hover:text-brand-teal transition cursor-pointer">
+            <i data-lucide="layout-grid" class="w-4 h-4"></i>
+            <span>Mesas activas</span>
+          </button>
+          <button onclick="navigateTo('history'); toggleDrawer(false)" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-slate-700 hover:bg-brand-light hover:text-brand-teal transition cursor-pointer">
+            <i data-lucide="history" class="w-4 h-4"></i>
+            <span>Historial de solicitudes</span>
+          </button>
+          <button onclick="toggleDrawer(false); triggerAlert(5, 'Asistencia')" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-status-alert hover:bg-red-50 transition cursor-pointer">
+            <i data-lucide="bell-ring" class="w-4 h-4"></i>
+            <span>Simular alerta (Mesa 5)</span>
+          </button>
+        </nav>
+      </div>
+
+      <button onclick="navigateTo('login'); toggleDrawer(false)" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">
+        <i data-lucide="log-out" class="w-4 h-4"></i>
+        <span>Cerrar sesión</span>
+      </button>
+    </aside>
+
+    <!-- =====================================================================
+         MODAL DE ACCIÓN RÁPIDA EN MESA (Al tocar cualquier mesa)
+    ====================================================================== -->
+    <div id="table-modal" class="hidden absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] z-40 flex items-end sm:items-center justify-center p-4">
+      <div class="bg-white w-full rounded-3xl p-5 shadow-2xl animate-slide-up">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 id="modal-table-title" class="text-lg font-extrabold text-slate-800">Mesa 1</h3>
+            <p id="modal-table-subtitle" class="text-xs text-slate-500">Selecciona una acción o cambia el estado</p>
+          </div>
+          <button onclick="closeTableModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 cursor-pointer">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="space-y-2 mt-4">
+          <button onclick="changeTableStatusFromModal('available')" class="w-full flex items-center justify-between p-3 rounded-2xl border border-slate-200 hover:border-status-available hover:bg-emerald-50/50 transition cursor-pointer">
+            <span class="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+              <span class="w-3 h-3 rounded-full bg-status-available"></span> Marcar como Disponible
+            </span>
+            <i data-lucide="coffee" class="w-4 h-4 text-status-available"></i>
+          </button>
+
+          <button onclick="changeTableStatusFromModal('occupied')" class="w-full flex items-center justify-between p-3 rounded-2xl border border-slate-200 hover:border-status-occupied hover:bg-sky-50/50 transition cursor-pointer">
+            <span class="flex items-center gap-2.5 text-sm font-semibold text-slate-700">
+              <span class="w-3 h-3 rounded-full bg-status-occupied"></span> Marcar como Ocupada
+            </span>
+            <i data-lucide="utensils" class="w-4 h-4 text-status-occupied"></i>
+          </button>
+
+          <div class="pt-2 border-t border-slate-100">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Simular llamada de cliente</p>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="triggerAlertFromModal('Pedido')" class="py-2.5 px-2 rounded-xl bg-red-50 hover:bg-status-alert hover:text-white text-status-alert text-xs font-bold transition cursor-pointer">
+                Pedido
+              </button>
+              <button onclick="triggerAlertFromModal('Asistencia')" class="py-2.5 px-2 rounded-xl bg-red-50 hover:bg-status-alert hover:text-white text-status-alert text-xs font-bold transition cursor-pointer">
+                Asistencia
+              </button>
+              <button onclick="triggerAlertFromModal('Cuenta')" class="py-2.5 px-2 rounded-xl bg-red-50 hover:bg-status-alert hover:text-white text-status-alert text-xs font-bold transition cursor-pointer">
+                Cuenta
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         MODAL RECUPERAR CONTRASEÑA
+    ====================================================================== -->
+    <div id="recovery-modal" class="hidden absolute inset-0 bg-slate-900/45 backdrop-blur-[2px] z-40 flex items-center justify-center p-5">
+      <div class="bg-white w-full rounded-3xl p-6 shadow-2xl animate-slide-up">
+        <div class="w-12 h-12 rounded-2xl bg-brand-light text-brand-teal flex items-center justify-center mb-3">
+          <i data-lucide="key-round" class="w-6 h-6"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-800">Recuperar contraseña</h3>
+        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+          Ingresa tu correo o código de empleado y enviaremos un enlace de restablecimiento al encargado de turno.
+        </p>
+        <input
+          type="text"
+          id="recovery-input"
+          placeholder="usuario@restaurante.com"
+          class="w-full mt-4 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-brand-teal"
+        />
+        <div class="flex gap-2 mt-4">
+          <button onclick="closeRecoveryModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200 transition cursor-pointer">
+            Cancelar
+          </button>
+          <button onclick="submitRecovery()" class="flex-1 py-2.5 rounded-xl btn-alasena text-white text-xs font-semibold cursor-pointer">
+            Enviar enlace
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         NOTIFICACIÓN TOAST INTERNA (Sin alert())
+    ====================================================================== -->
+    <div id="toast-container" class="pointer-events-none absolute bottom-16 left-4 right-4 flex flex-col items-center gap-2 z-50"></div>
+
+  </main>
+
+  <!-- Pie de página informativo -->
+  <footer class="hidden sm:block text-center text-xs text-slate-500 mt-2">
+    Haz clic en <strong>Mesa 2</strong> (Atención requerida) o en <strong>(c) Alerta Mesa 5</strong> para probar la pantalla de alerta completa.
+  </footer>
+
+  <script>
+    // =========================================================================
+    // ESTADO DE LA APLICACIÓN ALASEÑA
+    // =========================================================================
+    const state = {
+      currentScreen: 'tables', // Arranca en 'tables' (b) para ver el panel, con acceso directo a 'login' (a)
+      user: 'mesero.carlos',
+      soundEnabled: true,
+      selectedTableId: null,
+      activeAlert: {
+        tableId: 5,
+        reason: 'Asistencia'
+      },
+      historyFilter: 'Todos',
+      // Mesas iniciales fieles a la imagen (b)
+      tables: [
+        { id: 1, name: 'Mesa 1', status: 'available', reason: null },
+        { id: 2, name: 'Mesa 2', status: 'alert', reason: 'Atención requerida' },
+        { id: 3, name: 'Mesa 3', status: 'occupied', reason: null },
+        { id: 4, name: 'Mesa 4', status: 'occupied', reason: null },
+        { id: 5, name: 'Mesa 5', status: 'occupied', reason: null }
+      ],
+      // Historial inicial fiel a la imagen (d)
+      history: [
+        { id: 101, table: 'Mesa 3', type: 'Cuenta', timeAgo: 'Hace 10 min', status: 'completed' },
+        { id: 102, table: 'Mesa 5', type: 'Asistencia', timeAgo: 'Hace 15 min', status: 'in_progress' },
+        { id: 103, table: 'Mesa 1', type: 'Pedido', timeAgo: 'Hace 20 min', status: 'logged' },
+        { id: 104, table: 'Mesa 5', type: 'Asistencia', timeAgo: 'Hace 30 min', status: 'completed' },
+        { id: 105, table: 'Mesa 4', type: 'Pedido', timeAgo: 'Hace 42 min', status: 'logged' }
+      ]
+    };
+
+    // =========================================================================
+    // SINTETIZADOR DE SONIDO SUAVE (Web Audio API - sin archivos externos)
+    // =========================================================================
+    function playNotificationTone() {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        // Dos tonos armónicos tipo timbre de servicio
+        [587.33, 880].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+
+          gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.45);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.14);
+          osc.stop(now + idx * 0.14 + 0.5);
+        });
+      } catch (e) {
+        // Ignorar si el navegador bloquea autoplay sin interacción previa
+      }
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      const label = document.getElementById('sound-label');
+      const icon = document.getElementById('sound-icon');
+      label.textContent = state.soundEnabled ? 'Sonido ON' : 'Sonido OFF';
+      icon.setAttribute('data-lucide', state.soundEnabled ? 'volume-2' : 'volume-x');
+      lucide.createIcons();
+      showToast(state.soundEnabled ? 'Sonido de alertas activado' : 'Sonido de alertas silenciado');
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN ENTRE PANTALLAS
+    // =========================================================================
+    function navigateTo(screenName) {
+      state.currentScreen = screenName;
+      const screens = ['login', 'tables', 'alert', 'history'];
+
+      screens.forEach(s => {
+        const el = document.getElementById(`screen-${s}`);
+        if (s === screenName) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+
+      // Ajustar color del notch en pantalla roja (c)
+      const notch = document.getElementById('device-notch');
+      if (notch) {
+        notch.style.backgroundColor = screenName === 'alert' ? '#E64526' : 'transparent';
+      }
+
+      // Actualizar estado activo de las píldoras superiores
+      document.querySelectorAll('.nav-pill').forEach(btn => {
+        btn.classList.remove('bg-brand-teal', 'text-white', 'shadow-sm');
+        if (btn.id !== 'nav-btn-alert') {
+          btn.classList.add('bg-slate-100', 'text-slate-600');
+        }
+      });
+
+      const activeNav = document.getElementById(`nav-btn-${screenName}`);
+      if (activeNav && screenName !== 'alert') {
+        activeNav.classList.remove('bg-slate-100', 'text-slate-600');
+        activeNav.classList.add('bg-brand-teal', 'text-white', 'shadow-sm');
+      }
+
+      if (screenName === 'tables') renderTables();
+      if (screenName === 'history') renderHistory();
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // PANTALLA (a): LÓGICA DE INICIO DE SESIÓN
+    // =========================================================================
+    function togglePasswordVisibility() {
+      const input = document.getElementById('password');
+      const icon = document.getElementById('eye-icon');
+      const isPassword = input.type === 'password';
+      input.type = isPassword ? 'text' : 'password';
+      icon.setAttribute('data-lucide', isPassword ? 'eye' : 'eye-off');
+      lucide.createIcons();
+    }
+
+    function handleLogin(event) {
+      event.preventDefault();
+      const userVal = document.getElementById('username').value.trim() || 'mesero.carlos';
+      state.user = userVal;
+      document.getElementById('drawer-user-name').textContent = userVal;
+      navigateTo('tables');
+      showToast(`Bienvenido, ${userVal}`);
+    }
+
+    function openRecoveryModal() {
+      document.getElementById('recovery-modal').classList.remove('hidden');
+    }
+
+    function closeRecoveryModal() {
+      document.getElementById('recovery-modal').classList.add('hidden');
+    }
+
+    function submitRecovery() {
+      closeRecoveryModal();
+      showToast('Solicitud enviada al administrador del turno');
+    }
+
+    // =========================================================================
+    // PANTALLA (b): RENDERIZADO Y GESTIÓN DE MESAS ACTIVAS
+    // =========================================================================
+    function getTableVisuals(status) {
+      if (status === 'available') {
+        return {
+          badgeText: 'Disponible',
+          badgeClass: 'bg-status-available text-white',
+          cardBorder: 'border-slate-200/80 hover:border-status-available/60',
+          iconHtml: `
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-status-available flex items-center justify-center mb-2">
+              <i data-lucide="coffee" class="w-7 h-7 stroke-[2.2]"></i>
+            </div>
+          `
+        };
+      }
+      if (status === 'alert') {
+        return {
+          badgeText: 'Atención requerida',
+          badgeClass: 'bg-status-alert text-white animate-pulse',
+          cardBorder: 'border-status-alert/60 ring-2 ring-status-alert/20',
+          iconHtml: `
+            <div class="w-12 h-12 rounded-2xl bg-red-50 text-status-alert flex items-center justify-center mb-2 relative animate-ring">
+              <i data-lucide="bell-ring" class="w-7 h-7 stroke-[2.2]"></i>
+              <span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-status-alert text-white text-[10px] font-extrabold flex items-center justify-center">!</span>
+            </div>
+          `
+        };
+      }
+      // occupied
+      return {
+        badgeText: 'Ocupada',
+        badgeClass: 'bg-status-occupied text-white',
+        cardBorder: 'border-slate-200/80 hover:border-status-occupied/60',
+        iconHtml: `
+          <div class="w-12 h-12 rounded-2xl bg-sky-50 text-status-occupied flex items-center justify-center mb-2">
+            <i data-lucide="utensils" class="w-6 h-6 stroke-[2.2]"></i>
+          </div>
+        `
+      };
+    }
+
+    function renderTables() {
+      const grid = document.getElementById('tables-grid');
+      const summary = document.getElementById('tables-summary-badge');
+      const alertCount = state.tables.filter(t => t.status === 'alert').length;
+
+      summary.textContent = alertCount > 0
+        ? `${state.tables.length} mesas • ${alertCount} alerta`
+        : `${state.tables.length} mesas`;
+
+      grid.innerHTML = state.tables.map(table => {
+        const v = getTableVisuals(table.status);
+        return `
+          <div
+            onclick="handleTableClick(${table.id})"
+            class="bg-white rounded-2xl p-4 border ${v.cardBorder} shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center cursor-pointer active:scale-[0.98]"
+          >
+            ${v.iconHtml}
+            <h3 class="text-base font-extrabold text-slate-800 mb-2.5">${table.name}</h3>
+            <span class="w-full py-1.5 px-2 rounded-full text-[11px] font-bold tracking-wide leading-tight ${v.badgeClass} shadow-xs">
+              ${v.badgeText}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function handleTableClick(tableId) {
+      const table = state.tables.find(t => t.id === tableId);
+      if (!table) return;
+
+      // Si la mesa tiene alerta activa, abre directamente la pantalla roja (c)
+      if (table.status === 'alert') {
+        triggerAlert(table.id, table.reason || 'Asistencia');
+        return;
+      }
+
+      // Si no, abre el modal para cambiar estado o simular llamada
+      state.selectedTableId = tableId;
+      document.getElementById('modal-table-title').textContent = table.name;
+      document.getElementById('table-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTableModal() {
+      document.getElementById('table-modal').classList.add('hidden');
+      state.selectedTableId = null;
+    }
+
+    function changeTableStatusFromModal(newStatus) {
+      const table = state.tables.find(t => t.id === state.selectedTableId);
+      if (table) {
+        table.status = newStatus;
+        table.reason = null;
+        renderTables();
+        const label = newStatus === 'available' ? 'Disponible' : 'Ocupada';
+        showToast(`${table.name} marcada como ${label}`);
+      }
+      closeTableModal();
+    }
+
+    function triggerAlertFromModal(reason) {
+      const id = state.selectedTableId;
+      closeTableModal();
+      triggerAlert(id, reason);
+    }
+
+    function addNewTable() {
+      const nextNum = state.tables.length + 1;
+      state.tables.push({
+        id: nextNum,
+        name: `Mesa ${nextNum}`,
+        status: 'available',
+        reason: null
+      });
+      renderTables();
+      showToast(`Mesa ${nextNum} agregada al salón`);
+    }
+
+    // =========================================================================
+    // PANTALLA (c): DISPARAR, ACEPTAR Y DESCARTAR ALERTA ACTIVA
+    // =========================================================================
+    function triggerAlert(tableId, reason = 'Asistencia') {
+      const table = state.tables.find(t => t.id === tableId);
+      if (table) {
+        table.status = 'alert';
+        table.reason = reason;
+      }
+
+      state.activeAlert = { tableId, reason };
+      document.getElementById('alert-table-title').textContent = `MESA ${tableId}`;
+      document.getElementById('alert-reason-text').textContent = reason;
+      document.getElementById('alert-time-badge').textContent = 'Ahora mismo';
+
+      playNotificationTone();
+      navigateTo('alert');
+    }
+
+    function simulateRandomAlert() {
+      const reasons = ['Pedido', 'Asistencia', 'Cuenta'];
+      const randomReason = reasons[Math.floor(Math.random() * reasons.length)];
+      // Prioriza mesas ocupadas o elige una al azar
+      const candidates = state.tables.filter(t => t.status !== 'available');
+      const pool = candidates.length > 0 ? candidates : state.tables;
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      triggerAlert(chosen.id, randomReason);
+    }
+
+    function acceptCurrentAlert() {
+      const { tableId, reason } = state.activeAlert;
+      const table = state.tables.find(t => t.id === tableId);
+      if (table) {
+        table.status = 'occupied';
+        table.reason = null;
+      }
+
+      // Registrar en el historial de solicitudes arriba del todo
+      state.history.unshift({
+        id: Date.now(),
+        table: `Mesa ${tableId}`,
+        type: reason,
+        timeAgo: 'Hace 1 min',
+        status: 'completed'
+      });
+
+      navigateTo('tables');
+      showToast(`Solicitud de Mesa ${tableId} (${reason}) aceptada`);
+    }
+
+    function dismissCurrentAlert() {
+      const { tableId } = state.activeAlert;
+      const table = state.tables.find(t => t.id === tableId);
+      if (table && table.status === 'alert') {
+        table.status = 'occupied';
+        table.reason = null;
+      }
+      navigateTo('tables');
+      showToast(`Alerta de Mesa ${tableId} descartada`);
+    }
+
+    // =========================================================================
+    // PANTALLA (d): RENDERIZADO DE HISTORIAL DE SOLICITUDES
+    // =========================================================================
+    function getHistoryTypeIcon(type) {
+      if (type === 'Cuenta') {
+        return `<div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0"><i data-lucide="circle-dollar-sign" class="w-5 h-5"></i></div>`;
+      }
+      if (type === 'Pedido') {
+        return `<div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0"><i data-lucide="shopping-cart" class="w-5 h-5"></i></div>`;
+      }
+      // Asistencia
+      return `<div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center shrink-0"><i data-lucide="clock" class="w-5 h-5"></i></div>`;
+    }
+
+    function getHistoryStatusIcon(status) {
+      if (status === 'completed') {
+        return `<div class="w-7 h-7 rounded-full bg-brand-teal text-white flex items-center justify-center shrink-0 shadow-xs" title="Atendida"><i data-lucide="check" class="w-4 h-4 stroke-[2.8]"></i></div>`;
+      }
+      if (status === 'in_progress') {
+        return `<div class="w-7 h-7 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center shrink-0" title="En atención"><i data-lucide="user" class="w-4 h-4"></i></div>`;
+      }
+      return `<div class="w-7 h-7 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0" title="Registrado"><i data-lucide="file-text" class="w-4 h-4"></i></div>`;
+    }
+
+    function setHistoryFilter(filter) {
+      state.historyFilter = filter;
+      document.querySelectorAll('.history-filter-btn').forEach(btn => {
+        if (btn.dataset.filter === filter) {
+          btn.className = 'history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-brand-teal text-white shadow-sm transition cursor-pointer';
+        } else {
+          btn.className = 'history-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition cursor-pointer';
+        }
+      });
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const list = document.getElementById('history-list');
+      const filtered = state.historyFilter === 'Todos'
+        ? state.history
+        : state.history.filter(item => item.type === state.historyFilter);
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-12 text-slate-400 text-sm">
+            No hay solicitudes en esta categoría.
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = filtered.map(item => `
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200/75 shadow-xs flex items-center justify-between gap-3 animate-slide-up">
+          <div class="flex items-center gap-3 min-w-0">
+            ${getHistoryTypeIcon(item.type)}
+            <div class="truncate">
+              <p class="text-sm font-bold text-slate-800 truncate">${item.table} - ${item.type}</p>
+              <p class="text-xs text-slate-400 font-medium mt-0.5">${item.timeAgo}</p>
+            </div>
+          </div>
+          ${getHistoryStatusIcon(item.status)}
+        </div>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // DRAWER Y TOASTS
+    // =========================================================================
+    function toggleDrawer(open) {
+      const backdrop = document.getElementById('drawer-backdrop');
+      const drawer = document.getElementById('app-drawer');
+      if (open) {
+        backdrop.classList.remove('hidden');
+        drawer.classList.remove('translate-x-full');
+      } else {
+        backdrop.classList.add('hidden');
+        drawer.classList.add('translate-x-full');
+      }
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = 'bg-slate-900/90 backdrop-blur-md text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 animate-slide-up';
+      toast.innerHTML = `<span class="w-2 h-2 rounded-full bg-brand-teal"></span><span>${message}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 2600);
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderTables();
+      renderHistory();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
